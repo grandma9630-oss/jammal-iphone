@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v18-lite";
+const JH_BUILD = "v19-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -573,23 +573,17 @@ async function main() {
   const isLockerCommand = (u.indexOf("/SetCosmeticLockerSlot") !== -1 || u.indexOf("/SetCosmeticLockerSlots") !== -1 || u.indexOf("/CopyCosmeticLoadout") !== -1) && m === "POST";
 
   if (isLockerCommand) {
-    // Return a minimal success so server-side ownership checks don''t block style equips
-    let data = {};
-    try { data = JSON.parse($response.body || "{}"); } catch (e) { data = {}; }
+    // Always return success to prevent "locker services unavailable" for injected items/styles
     const rvn = (parseInt($persistentStore.read("jh_rvn") || "1", 10) || 1) + 1;
     $persistentStore.write(String(rvn), "jh_rvn");
-    // If server already returned success, keep it; otherwise replace with minimal success
-    const status = Number($response.status || 200);
-    if (status >= 200 && status < 300 && data && data.profileChanges) {
-      return $done({});
-    }
     return jsonDone({
       profileRevision: rvn,
       profileId: "athena",
-      profileChangesBaseRevision: rvn - 1,
+      profileChangesBaseRevision: Math.max(0, rvn - 1),
       profileChanges: [],
       profileCommandRevision: rvn,
       serverTime: nowISO(),
+      multiUpdate: [],
       responseVersion: 1
     });
   }
@@ -622,7 +616,7 @@ async function main() {
       return $done({});
     }
 
-    // Athena QueryProfile: unlock styles on existing owned Ghoul Trooper only (no duplicate)
+    // Athena QueryProfile: add Ghoul Trooper with unlocked variants (and also unlock on any owned copy)
     let data = {};
     try { data = JSON.parse($response.body || "{}"); } catch (e) { return $done({}); }
     if (!data.profileChanges || !data.profileChanges[0]) return $done({});
@@ -630,15 +624,15 @@ async function main() {
     if ((profile.profileId || "") !== "athena") return $done({});
     if (!profile.items) profile.items = {};
 
-    const wantTemplate = "AthenaCharacter:CID_029_Athena_Commando_F_Halloween".toLowerCase();
-    const wantVariants = (items["AthenaCharacter:CID_029_Athena_Commando_F_Halloween"].attributes.variants) || [];
-    let found = false;
+    const wantTemplate = "AthenaCharacter:CID_029_Athena_Commando_F_Halloween";
+    const wantKey = wantTemplate;
+    const wantVariants = (items[wantTemplate].attributes.variants) || [];
 
+    // Unlock variants on any existing owned copy
     for (const key in profile.items) {
       const it = profile.items[key];
       const tpl = String((it && it.templateId) || key || "").toLowerCase();
-      if (tpl === wantTemplate) {
-        found = true;
+      if (tpl === wantTemplate.toLowerCase()) {
         if (!it.attributes) it.attributes = {};
         if (!Array.isArray(it.attributes.variants)) it.attributes.variants = [];
         for (const w of wantVariants) {
@@ -659,7 +653,8 @@ async function main() {
       }
     }
 
-    // Do NOT add a duplicate if not found. (User said they own it already.)
+    // Also add injected copy with unlocked variants
+    profile.items[wantKey] = makeItem(wantTemplate, wantVariants, false);
     return jsonDone(data);
   }
 
@@ -671,6 +666,10 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
+
+
 
 
 
