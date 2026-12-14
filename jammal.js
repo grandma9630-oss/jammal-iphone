@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v5.1";
+const JH_BUILD = "v7";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -151,10 +151,11 @@ async function fetchAthenaCosmetics() {
   const commonCore = {};
 
   // Load compact cosmetics (prebuilt) from GitHub - split into parts for mobile reliability
-  const parts = ["cosmetics_athena_part1.json","cosmetics_athena_part2.json","cosmetics_athena_part3.json","cosmetics_athena_part4.json"];
+  // Default to 2 parts on mobile to avoid timeouts; still gives a large cosmetics set.
+  const parts = ["cosmetics_athena_part1.json","cosmetics_athena_part2.json"];
   for (const p of parts) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=6");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=7");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) {
           athena[id] = makeItem(id, compactAthena[id] || [], false);
@@ -165,7 +166,7 @@ async function fetchAthenaCosmetics() {
   // Fallback: single file
   if (Object.keys(athena).length === 0) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=6");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=7");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) athena[id] = makeItem(id, compactAthena[id] || [], false);
       }
@@ -173,7 +174,7 @@ async function fetchAthenaCosmetics() {
   }
 
   try {
-    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=6");
+    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=7");
     if (compactCore && typeof compactCore === "object") {
       for (const id in compactCore) {
         commonCore[id] = { templateId: id, quantity: 1, attributes: { item_seen: true } };
@@ -578,12 +579,21 @@ async function main() {
     const seasonNum = getSeasonNum();
     const currentTime = nowISO();
 
-    // Fetch cosmetics (live from Fortnite-API, same as PC version)
-    const cos = await fetchAthenaCosmetics();
-    const athenaItems = cos.athena;
-    const commonCoreItems = cos.commonCore;
-
     if (isCommonCore) {
+      // Common core: vbucks + common_core cosmetics only (keep response small/fast)
+      let commonCoreItems = {};
+      try {
+        const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=7");
+        if (compactCore && typeof compactCore === "object") {
+          for (const id in compactCore) commonCoreItems[id] = makeItem(id, compactCore[id] || [], true);
+        }
+      } catch (e) {}
+      if (Object.keys(commonCoreItems).length === 0) {
+        try {
+          const cos = await fetchAthenaCosmetics();
+          commonCoreItems = cos.commonCore || {};
+        } catch (e) {}
+      }
       let data = {};
       try { data = JSON.parse($response.body || "{}"); } catch (e) { return $done({}); }
       if (!data.profileChanges || !data.profileChanges[0]) return $done({});
@@ -596,9 +606,13 @@ async function main() {
         profile.items["Currency:MtxPurchased"] = { templateId: "Currency:MtxPurchased", attributes: { platform: "EpicPC" }, quantity: vbucks };
       }
       for (const k in commonCoreItems) profile.items[k] = commonCoreItems[k];
-      for (const k in athenaItems) profile.items[k] = athenaItems[k];
       return jsonDone(data);
     }
+
+    // Athena: fetch cosmetics
+    const cos = await fetchAthenaCosmetics();
+    const athenaItems = cos.athena || {};
+    const commonCoreItems = cos.commonCore || {};
 
     const profileRevision = (parseInt($persistentStore.read("jh_rvn") || "1", 10) || 1) + 1;
     $persistentStore.write(String(profileRevision), "jh_rvn");
@@ -607,9 +621,11 @@ async function main() {
     const savedLoadout = loadLoadout(accountId);
     if (savedLoadout && savedLoadout.loadouts) injectTriumphIntoLoadouts(savedLoadout.loadouts);
 
-    // For mobile stability: keep athena profile lightweight (stats/essentials).
-    // Full cosmetics are injected into common_core.
+    // Build athena items (essentials + cosmetics). Cosmetics loaded from compact GitHub parts.
     const items = {};
+    // Add cosmetics first
+    for (const k in athenaItems) items[k] = athenaItems[k];
+
     const level = getSetting("custom_level");
     const triumphCount = getSetting("custom_triumph_count");
     if (seasonNum > 0) {
@@ -675,6 +691,11 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
+
+
+
 
 
 
