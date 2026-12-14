@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v13-lite";
+const JH_BUILD = "v14-passthrough";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -154,7 +154,7 @@ async function fetchAthenaCosmetics() {
   const parts = ["cosmetics_athena_part1.json","cosmetics_athena_part2.json","cosmetics_athena_part3.json","cosmetics_athena_part4.json"];
   for (const p of parts) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=13");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=14");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) {
           athena[id] = makeItem(id, compactAthena[id] || [], false);
@@ -165,7 +165,7 @@ async function fetchAthenaCosmetics() {
   // Fallback: single file
   if (Object.keys(athena).length === 0) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=13");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=14");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) athena[id] = makeItem(id, compactAthena[id] || [], false);
       }
@@ -173,7 +173,7 @@ async function fetchAthenaCosmetics() {
   }
 
   try {
-    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=13");
+    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=14");
     if (compactCore && typeof compactCore === "object") {
       for (const id in compactCore) {
         commonCore[id] = { templateId: id, quantity: 1, attributes: { item_seen: true } };
@@ -599,15 +599,8 @@ async function main() {
       return $done({});
     }
 
-    // Athena QueryProfile: merge item only
-    let data = {};
-    try { data = JSON.parse($response.body || "{}"); } catch (e) { return $done({}); }
-    if (!data.profileChanges || !data.profileChanges[0]) return $done({});
-    const profile = data.profileChanges[0].profile;
-    if ((profile.profileId || "") !== "athena") return $done({});
-    if (!profile.items) profile.items = {};
-    for (const k in items) profile.items[k] = items[k];
-    return jsonDone(data);
+    // TEMP DEBUG: pass through (no modification) to confirm script is cause
+    return $done({});
   }
 
   // Default: pass through
@@ -618,6 +611,8 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
 
 
 
