@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v10-lite";
+const JH_BUILD = "v10.1-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -154,7 +154,7 @@ async function fetchAthenaCosmetics() {
   const parts = ["cosmetics_athena_part1.json","cosmetics_athena_part2.json","cosmetics_athena_part3.json","cosmetics_athena_part4.json"];
   for (const p of parts) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=10");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=11");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) {
           athena[id] = makeItem(id, compactAthena[id] || [], false);
@@ -165,7 +165,7 @@ async function fetchAthenaCosmetics() {
   // Fallback: single file
   if (Object.keys(athena).length === 0) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=10");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=11");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) athena[id] = makeItem(id, compactAthena[id] || [], false);
       }
@@ -173,7 +173,7 @@ async function fetchAthenaCosmetics() {
   }
 
   try {
-    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=10");
+    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=11");
     if (compactCore && typeof compactCore === "object") {
       for (const id in compactCore) {
         commonCore[id] = { templateId: id, quantity: 1, attributes: { item_seen: true } };
@@ -599,21 +599,8 @@ async function main() {
     for (const k in athenaItems) items[k] = athenaItems[k];
 
     if (isClientQuestLogin) {
-      let data = {};
-      try { data = JSON.parse($response.body || "{}"); } catch (e) { data = {}; }
-      const existingItems = (data.profileChanges && data.profileChanges[0] && data.profileChanges[0].profile && data.profileChanges[0].profile.items) || {};
-      const merged = Object.assign({}, existingItems, items);
-      const profile = (data.profileChanges && data.profileChanges[0] && data.profileChanges[0].profile) ? data.profileChanges[0].profile : {
-        created: currentTime, updated: currentTime, rvn: profileRevision, wipeNumber: 1, accountId: accountId, profileId: "athena", version: "no_version"
-      };
-      profile.items = merged;
-      profile.rvn = profileRevision;
-      profile.commandRevision = profileRevision;
-      profile.profileCommandRevision = profileRevision;
-      profile.profileChangesBaseRevision = profileRevision;
-      data.profileChanges = [{ changeType: "fullProfileUpdate", profile: profile }];
-      data.profileRevision = profileRevision;
-      return jsonDone(data);
+      // Safest: don't rebuild ClientQuestLogin profile; let normal response pass through.
+      return $done({});
     }
 
     // Athena profile POST
@@ -638,6 +625,8 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
 
 
 
