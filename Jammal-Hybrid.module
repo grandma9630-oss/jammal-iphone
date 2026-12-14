@@ -8,8 +8,9 @@ hostname = %APPEND% *.epicgames.com, *.epicgames.dev, jammal.panel
 
 [Script]
 # Settings page (request intercept - works even though jammal.panel has no real server)
-Jammal-Settings = type=http-request,pattern=^http:\/\/jammal\.panel.*$,requires-body=0,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=5,enable=true
+Jammal-Settings = type=http-request,pattern=^http:\/\/jammal\.panel.*$,requires-body=0,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=6,enable=true
 
 # Main handler (cosmetics, MCP profile, locker, MOTD, content pages, cloudstorage)
-Jammal-Hybrid = type=http-response,pattern=^https?:\/\/(.*\.(epicgames\.com|epicgames\.dev)|jammal\.panel)\/?.*$,requires-body=1,max-size=-1,timeout=120,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=5,enable=true
+Jammal-Hybrid = type=http-response,pattern=^https?:\/\/(.*\.(epicgames\.com|epicgames\.dev)|jammal\.panel)\/?.*$,requires-body=1,max-size=-1,timeout=120,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=6,enable=true
+
 
