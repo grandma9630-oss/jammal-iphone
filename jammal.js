@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v21-lite";
+const JH_BUILD = "v22-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -572,7 +572,46 @@ async function main() {
   const isCommonCore = (u.indexOf("/QueryProfile") !== -1 && m === "POST" && u.indexOf("profileId=common_core") !== -1);
   const isLockerCommand = (u.indexOf("/SetCosmeticLockerSlot") !== -1 || u.indexOf("/SetCosmeticLockerSlots") !== -1 || u.indexOf("/CopyCosmeticLoadout") !== -1) && m === "POST";
 
-  // locker command handling removed (v16-style)
+  if (isLockerCommand) {
+    const rvn = (parseInt($persistentStore.read("jh_rvn") || "1", 10) || 1) + 1;
+    $persistentStore.write(String(rvn), "jh_rvn");
+    let reqBody = {};
+    try { reqBody = JSON.parse($request.body || "{}"); } catch (e) { reqBody = {}; }
+
+    // Save selected slot locally (for lobby persistence)
+    try {
+      const saved = getStoreJSON("locker_slots", {});
+      if (u.indexOf("/SetCosmeticLockerSlot") !== -1) {
+        const cat = String(reqBody.category || "").toLowerCase();
+        const item = reqBody.itemToSlot || "";
+        const slotIndex = reqBody.slotIndex;
+        const variants = reqBody.variantUpdates || [];
+        if (cat) saved[cat] = { itemToSlot: item, slotIndex: slotIndex, variantUpdates: variants };
+      } else if (u.indexOf("/SetCosmeticLockerSlots") !== -1) {
+        const slots = reqBody.loadoutData?.slots || reqBody.slots || [];
+        if (Array.isArray(slots)) {
+          for (const s of slots) {
+            const cat = String(s.category || "").toLowerCase();
+            if (cat) saved[cat] = { itemToSlot: s.itemToSlot || "", slotIndex: s.slotIndex, variantUpdates: s.variantUpdates || [] };
+          }
+        }
+      }
+      setStore("locker_slots", saved);
+    } catch (e) {}
+
+    const bodyObj = {
+      profileRevision: rvn,
+      profileId: "athena",
+      profileChangesBaseRevision: Math.max(0, rvn - 1),
+      profileChanges: [],
+      profileCommandRevision: rvn,
+      serverTime: nowISO(),
+      multiUpdate: [],
+      responseVersion: 1
+    };
+    const body = JSON.stringify(bodyObj);
+    return $done({ response: { status: 200, headers: { "Content-Type": "application/json" }, body: body } });
+  }
 
   if (isAthenaQueryProfile || isClientQuestLogin || isCommonCore) {
     const parts = extractUrlParts(u);
@@ -636,6 +675,34 @@ async function main() {
         profile.items[k] = items[k];
       }
     }
+
+    // Re-apply saved locker selections locally (helps lobby persistence for injected items)
+    try {
+      const saved = getStoreJSON("locker_slots", {});
+      const attrs = (((profile.stats || {}).attributes) || {});
+      const loadout = attrs.loadouts && attrs.active_loadout_index != null ? attrs.loadouts[attrs.active_loadout_index] : null;
+      const slots = loadout && loadout.slots ? loadout.slots : null;
+      const apply = (cat, favoriteName) => {
+        const s = saved[cat];
+        if (!s || !s.itemToSlot) return;
+        if (favoriteName && attrs) attrs[favoriteName] = s.itemToSlot;
+        if (slots && slots[cat]) {
+          slots[cat].items = [s.itemToSlot];
+          if (Array.isArray(s.variantUpdates) && s.variantUpdates.length) slots[cat].activeVariants = slots[cat].activeVariants || [];
+        }
+      };
+      apply("character", "favorite_character");
+      apply("pickaxe", "favorite_pickaxe");
+      apply("backpack", "favorite_backpack");
+      apply("glider", "favorite_glider");
+      apply("skydivecontrail", "favorite_skydivecontrail");
+      apply("dance", "favorite_dance");
+      apply("itemwrap", "favorite_itemwraps");
+      apply("musicpack", "favorite_musicpack");
+      apply("loadingscreen", "favorite_loadingscreen");
+      if (profile.stats && profile.stats.attributes) profile.stats.attributes = attrs;
+    } catch (e) {}
+
     return jsonDone(data);
   }
 
@@ -647,6 +714,8 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
 
 
 
