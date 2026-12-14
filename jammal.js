@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v17-lite";
+const JH_BUILD = "v18-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -566,10 +566,33 @@ async function main() {
     return jsonDone(data);
   }
 
-  // MCP / Profile endpoints (need cosmetics)
+  // MCP / Profile endpoints
   const isAthenaQueryProfile = (u.indexOf("/QueryProfile") !== -1 && m === "POST" && (u.indexOf("profileId=athena") !== -1 || u.indexOf("profileId%3Dathena") !== -1));
   const isClientQuestLogin = (u.indexOf("/ClientQuestLogin") !== -1 && m === "POST" && u.indexOf("profileId=athena") !== -1);
   const isCommonCore = (u.indexOf("/QueryProfile") !== -1 && m === "POST" && u.indexOf("profileId=common_core") !== -1);
+  const isLockerCommand = (u.indexOf("/SetCosmeticLockerSlot") !== -1 || u.indexOf("/SetCosmeticLockerSlots") !== -1 || u.indexOf("/CopyCosmeticLoadout") !== -1) && m === "POST";
+
+  if (isLockerCommand) {
+    // Return a minimal success so server-side ownership checks don''t block style equips
+    let data = {};
+    try { data = JSON.parse($response.body || "{}"); } catch (e) { data = {}; }
+    const rvn = (parseInt($persistentStore.read("jh_rvn") || "1", 10) || 1) + 1;
+    $persistentStore.write(String(rvn), "jh_rvn");
+    // If server already returned success, keep it; otherwise replace with minimal success
+    const status = Number($response.status || 200);
+    if (status >= 200 && status < 300 && data && data.profileChanges) {
+      return $done({});
+    }
+    return jsonDone({
+      profileRevision: rvn,
+      profileId: "athena",
+      profileChangesBaseRevision: rvn - 1,
+      profileChanges: [],
+      profileCommandRevision: rvn,
+      serverTime: nowISO(),
+      responseVersion: 1
+    });
+  }
 
   if (isAthenaQueryProfile || isClientQuestLogin || isCommonCore) {
     const parts = extractUrlParts(u);
@@ -648,6 +671,9 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
+
 
 
 
