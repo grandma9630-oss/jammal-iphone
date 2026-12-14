@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v14-passthrough";
+const JH_BUILD = "v15-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -599,8 +599,15 @@ async function main() {
       return $done({});
     }
 
-    // TEMP DEBUG: pass through (no modification) to confirm script is cause
-    return $done({});
+    // Athena QueryProfile: merge item only
+    let data = {};
+    try { data = JSON.parse($response.body || "{}"); } catch (e) { return $done({}); }
+    if (!data.profileChanges || !data.profileChanges[0]) return $done({});
+    const profile = data.profileChanges[0].profile;
+    if ((profile.profileId || "") !== "athena") return $done({});
+    if (!profile.items) profile.items = {};
+    for (const k in items) profile.items[k] = items[k];
+    return jsonDone(data);
   }
 
   // Default: pass through
@@ -611,6 +618,7 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
 
 
 
