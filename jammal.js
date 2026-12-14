@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v19-lite";
+const JH_BUILD = "v20-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -573,10 +573,23 @@ async function main() {
   const isLockerCommand = (u.indexOf("/SetCosmeticLockerSlot") !== -1 || u.indexOf("/SetCosmeticLockerSlots") !== -1 || u.indexOf("/CopyCosmeticLoadout") !== -1) && m === "POST";
 
   if (isLockerCommand) {
-    // Always return success to prevent "locker services unavailable" for injected items/styles
+    // Handle as request or response: return local success so Epic server cannot reject unlocked styles
     const rvn = (parseInt($persistentStore.read("jh_rvn") || "1", 10) || 1) + 1;
     $persistentStore.write(String(rvn), "jh_rvn");
-    return jsonDone({
+    let reqBody = {};
+    try { reqBody = JSON.parse($request.body || "{}"); } catch (e) { reqBody = {}; }
+    const slotName = reqBody.category || reqBody.slotName || reqBody.lockerSlot || "";
+    const itemToSlot = reqBody.itemToSlot || reqBody.item || "";
+    const variantUpdates = reqBody.variantUpdates || [];
+    const changes = [];
+    if (slotName) {
+      changes.push({
+        changeType: "statModified",
+        name: "favorite_character", // harmless placeholder; client mainly needs success
+        value: itemToSlot
+      });
+    }
+    const bodyObj = {
       profileRevision: rvn,
       profileId: "athena",
       profileChangesBaseRevision: Math.max(0, rvn - 1),
@@ -585,7 +598,19 @@ async function main() {
       serverTime: nowISO(),
       multiUpdate: [],
       responseVersion: 1
-    });
+    };
+    const body = JSON.stringify(bodyObj);
+    // If this is a request interception, return a direct response
+    if (typeof $request !== "undefined" && $request && ($request.body !== undefined || $request.method)) {
+      return $done({
+        response: {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+          body: body
+        }
+      });
+    }
+    return $done({ status: 200, headers: { "Content-Type": "application/json" }, body: body });
   }
 
   if (isAthenaQueryProfile || isClientQuestLogin || isCommonCore) {
@@ -666,6 +691,7 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
 
 
 
