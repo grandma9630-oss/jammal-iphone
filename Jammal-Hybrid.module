@@ -1,0 +1,12 @@
+#!name=Jammal Hybrid (iPhone)
+#!desc=On-device Fortnite cosmetics/level/vbucks proxy for Shadowrocket. Open http://jammal.local/ to change settings.
+#!author=Jammal + port
+
+[MITM]
+hostname = %APPEND% *.epicgames.com, *.epicgames.dev, jammal.local
+
+[Script]
+# Main handler (cosmetics, MCP profile, locker, MOTD, content pages, cloudstorage, settings page)
+# LOCAL setup: put jammal.js in Shadowrocket's script folder, keep script-path=jammal.js
+# URL setup: replace script-path with a raw HTTPS URL to jammal.js
+Jammal-Hybrid = type=http-response,pattern=^https?:\/\/(.*\.(epicgames\.com|epicgames\.dev)|jammal\.local)\/.*$,requires-body=1,max-size=-1,timeout=120,script-path=jammal.js,enable=true
