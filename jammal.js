@@ -141,81 +141,74 @@ function httpGetJSON(urlStr) {
   });
 }
 
+const COSMETICS_BASE = "https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main";
+
 async function fetchAthenaCosmetics() {
   const athena = {};
   const commonCore = {};
 
-  // Prioritized skins
-  for (const skinId of PRIORITIZED_SKINS) {
-    const cosmeticId = skinId.indexOf(":") !== -1 ? skinId.split(":").pop() : skinId;
-    const hardcoded = HARDCODED_VARIANTS[cosmeticId] || HARDCODED_VARIANTS["generic_fallback"] || [];
-    athena[skinId] = makeItem(skinId, fetchVariants(hardcoded), true);
+  // Load compact cosmetics (prebuilt) from GitHub - much faster than building from Fortnite-API on-device
+  try {
+    const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=3");
+    if (compactAthena && typeof compactAthena === "object") {
+      for (const id in compactAthena) {
+        athena[id] = makeItem(id, compactAthena[id] || [], false);
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=3");
+    if (compactCore && typeof compactCore === "object") {
+      for (const id in compactCore) {
+        commonCore[id] = { templateId: id, quantity: 1, attributes: { item_seen: true } };
+      }
+    }
+  } catch (e) {}
+
+  // Fallback: if compact files aren't uploaded yet, try live Fortnite-API (slower)
+  if (Object.keys(athena).length === 0) {
+    try {
+      const data = await httpGetJSON("https://fortnite-api.com/v2/cosmetics");
+      if (data && data.status === 200 && data.data) {
+        const categories = ["br", "lego", "beans", "tracks", "instruments", "cars", "legoKits"];
+        for (const categoryName of categories) {
+          const cosmeticsData = data.data[categoryName] || [];
+          for (const item of cosmeticsData) {
+            const itemId = item && item.id;
+            if (!itemId) continue;
+            let prefix = null;
+            let variants = [];
+            if (categoryName === "tracks") prefix = "SparksSong";
+            else if (["br","instruments","cars","legoKits"].indexOf(categoryName) !== -1) {
+              const originalPrefix = item.type && item.type.backendValue;
+              if (originalPrefix) prefix = BACKEND_VALUE_MAP[originalPrefix] || originalPrefix;
+            }
+            if (categoryName === "br") {
+              let apiVariants = item.variants;
+              if (!apiVariants && HARDCODED_VARIANTS[itemId]) apiVariants = HARDCODED_VARIANTS[itemId];
+              else if (!apiVariants) apiVariants = HARDCODED_VARIANTS["generic_fallback"] || [];
+              variants = fetchVariants(apiVariants);
+            }
+            let templateId = itemId;
+            if (prefix) templateId = prefix + ":" + itemId;
+            athena[templateId] = makeItem(templateId, variants, false);
+          }
+        }
+      }
+    } catch (e) {}
   }
 
-  // Default instruments
-  const defaults = [
-    "SparksBass:Sparks_Bass_Generic",
-    "SparksGuitar:Sparks_Guitar_Generic",
-    "SparksDrums:Sparks_Drum_Generic",
-    "SparksMicrophone:Sparks_Mic_Generic",
-    "SparksKeyboard:Sparks_Keytar_Generic"
-  ];
-  for (const t of defaults) athena[t] = makeItem(t, [], false);
-
-  // Cosmetics from Fortnite-API
-  try {
-    const data = await httpGetJSON("https://fortnite-api.com/v2/cosmetics");
-    if (data && data.status === 200 && data.data) {
-      const categories = ["br", "lego", "beans", "tracks", "instruments", "cars", "legoKits"];
-      for (const categoryName of categories) {
-        const cosmeticsData = data.data[categoryName] || [];
-        for (const item of cosmeticsData) {
-          const itemId = item && item.id;
-          if (!itemId) continue;
-          let prefix = null;
-          let variants = [];
-          if (categoryName === "tracks") prefix = "SparksSong";
-          else if (["br","instruments","cars","legoKits"].indexOf(categoryName) !== -1) {
-            const originalPrefix = item.type && item.type.backendValue;
-            if (originalPrefix) prefix = BACKEND_VALUE_MAP[originalPrefix] || originalPrefix;
-          }
-          if (categoryName === "br") {
-            let apiVariants = item.variants;
-            if (!apiVariants && HARDCODED_VARIANTS[itemId]) apiVariants = HARDCODED_VARIANTS[itemId];
-            else if (!apiVariants) apiVariants = HARDCODED_VARIANTS["generic_fallback"] || [];
-            variants = fetchVariants(apiVariants);
-          }
-          let templateId = itemId;
-          if (prefix) templateId = prefix + ":" + itemId;
-          athena[templateId] = makeItem(templateId, variants, false);
-        }
-      }
+  // Ensure prioritized skins / defaults exist
+  for (const skinId of PRIORITIZED_SKINS) {
+    if (!athena[skinId]) {
+      const cosmeticId = skinId.indexOf(":") !== -1 ? skinId.split(":").pop() : skinId;
+      const hardcoded = HARDCODED_VARIANTS[cosmeticId] || HARDCODED_VARIANTS["generic_fallback"] || [];
+      athena[skinId] = makeItem(skinId, fetchVariants(hardcoded), true);
     }
-  } catch (e) {}
-
-  // Banners
-  try {
-    const bannerData = await httpGetJSON("https://fortnite-api.com/v1/banners");
-    if (bannerData && bannerData.data) {
-      for (const banner of bannerData.data) {
-        if (banner && banner.id) {
-          const t = "HomebaseBannerIcon:" + banner.id;
-          commonCore[t] = { templateId: t, quantity: 1, attributes: { item_seen: true } };
-        }
-      }
-    }
-  } catch (e) {}
-  try {
-    const colorData = await httpGetJSON("https://fortnite-api.com/v1/banners/colors");
-    if (colorData && colorData.data) {
-      for (const color of colorData.data) {
-        if (color && color.id) {
-          const t = "HomebaseBannerColor:" + color.id;
-          commonCore[t] = { templateId: t, quantity: 1, attributes: { item_seen: true } };
-        }
-      }
-    }
-  } catch (e) {}
+  }
+  const defaults = ["SparksBass:Sparks_Bass_Generic","SparksGuitar:Sparks_Guitar_Generic","SparksDrums:Sparks_Drum_Generic","SparksMicrophone:Sparks_Mic_Generic","SparksKeyboard:Sparks_Keytar_Generic"];
+  for (const t of defaults) if (!athena[t]) athena[t] = makeItem(t, [], false);
 
   return { athena, commonCore };
 }
@@ -646,6 +639,7 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
 
 
 
