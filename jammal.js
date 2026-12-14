@@ -1,6 +1,9 @@
 // Jammal Hybrid - Shadowrocket on-device script (full)
 // Handles: contentpages, MOTD, cloudstorage, MCP (cosmetics/level/vbucks/loadouts)
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
+// Build: iPhone/Shadowrocket v5 (safe no-op update marker)
+
+const JH_BUILD = "v5.1";
 
 const DEFAULTS = {
   custom_level: 39,
