@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 
 const DEFAULTS = {
-  custom_level: 39,
+  custom_level: 79,
   custom_vbucks: 8000,
   custom_triumph_count: 100,
   infinite_triumph_enabled: true,
@@ -387,7 +387,13 @@ function settingsPage() {
       location.href='/__jammal_save?custom_level='+encodeURIComponent(l)+'&custom_vbucks='+encodeURIComponent(v)+'&custom_triumph_count='+encodeURIComponent(t)+'&infinite_triumph_enabled='+encodeURIComponent(o);
     }
   </script></body></html>`;
-  $done({ status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body: html });
+  const resp = { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body: html };
+  // Works in both http-request and http-response contexts
+  if (typeof $response === "undefined") {
+    $done({ response: resp });
+  } else {
+    $done(resp);
+  }
 }
 
 async function main() {
@@ -640,4 +646,5 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
 
