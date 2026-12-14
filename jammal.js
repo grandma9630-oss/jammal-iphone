@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v16-lite";
+const JH_BUILD = "v17-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -583,10 +583,10 @@ async function main() {
       return $done({});
     }
 
-    // Athena: only Ghoul Trooper (user-requested lite mode for stability)
+    // Athena: unlock Ghoul Trooper styles on existing owned item only (no duplicate)
     const athenaItems = {
       "AthenaCharacter:CID_029_Athena_Commando_F_Halloween": makeItem("AthenaCharacter:CID_029_Athena_Commando_F_Halloween", [
-        { "channel": "Material", "active": "Mat1", "owned": ["Mat1","Mat2","Mat3"] }
+        { "channel": "Material", "active": "Mat1", "owned": ["Mat1","Mat2","Mat3","Mat4"] }
       ], false)
     };
     const commonCoreItems = {};
@@ -599,7 +599,7 @@ async function main() {
       return $done({});
     }
 
-    // Athena QueryProfile: merge/unlock styles without breaking owned items
+    // Athena QueryProfile: unlock styles on existing owned Ghoul Trooper only (no duplicate)
     let data = {};
     try { data = JSON.parse($response.body || "{}"); } catch (e) { return $done({}); }
     if (!data.profileChanges || !data.profileChanges[0]) return $done({});
@@ -607,32 +607,36 @@ async function main() {
     if ((profile.profileId || "") !== "athena") return $done({});
     if (!profile.items) profile.items = {};
 
-    for (const k in items) {
-      if (profile.items[k]) {
-        // Item already owned/exists: unlock styles by merging variant channels
-        const existing = profile.items[k];
-        if (!existing.attributes) existing.attributes = {};
-        if (!Array.isArray(existing.attributes.variants)) existing.attributes.variants = [];
-        const want = (items[k].attributes && items[k].attributes.variants) || [];
-        for (const w of want) {
-          const idx = existing.attributes.variants.findIndex(v => v && v.channel === w.channel);
+    const wantTemplate = "AthenaCharacter:CID_029_Athena_Commando_F_Halloween".toLowerCase();
+    const wantVariants = (items["AthenaCharacter:CID_029_Athena_Commando_F_Halloween"].attributes.variants) || [];
+    let found = false;
+
+    for (const key in profile.items) {
+      const it = profile.items[key];
+      const tpl = String((it && it.templateId) || key || "").toLowerCase();
+      if (tpl === wantTemplate) {
+        found = true;
+        if (!it.attributes) it.attributes = {};
+        if (!Array.isArray(it.attributes.variants)) it.attributes.variants = [];
+        for (const w of wantVariants) {
+          const idx = it.attributes.variants.findIndex(v => v && v.channel === w.channel);
           if (idx === -1) {
-            existing.attributes.variants.push({ channel: w.channel, active: w.active || (w.owned && w.owned[0]) || "", owned: (w.owned || []).slice() });
+            it.attributes.variants.push({ channel: w.channel, active: w.active || (w.owned && w.owned[0]) || "", owned: (w.owned || []).slice() });
           } else {
-            const ex = existing.attributes.variants[idx] || {};
+            const ex = it.attributes.variants[idx] || {};
             const owned = Array.isArray(ex.owned) ? ex.owned.slice() : [];
             for (const o of (w.owned || [])) { if (owned.indexOf(o) === -1) owned.push(o); }
             ex.owned = owned;
             if (!ex.active) ex.active = w.active || owned[0] || "";
             ex.channel = w.channel;
-            existing.attributes.variants[idx] = ex;
+            it.attributes.variants[idx] = ex;
           }
         }
-        profile.items[k] = existing;
-      } else {
-        profile.items[k] = items[k];
+        profile.items[key] = it;
       }
     }
+
+    // Do NOT add a duplicate if not found. (User said they own it already.)
     return jsonDone(data);
   }
 
@@ -644,6 +648,9 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
+
 
 
 
