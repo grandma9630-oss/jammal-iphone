@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v20-lite";
+const JH_BUILD = "v21-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -572,46 +572,7 @@ async function main() {
   const isCommonCore = (u.indexOf("/QueryProfile") !== -1 && m === "POST" && u.indexOf("profileId=common_core") !== -1);
   const isLockerCommand = (u.indexOf("/SetCosmeticLockerSlot") !== -1 || u.indexOf("/SetCosmeticLockerSlots") !== -1 || u.indexOf("/CopyCosmeticLoadout") !== -1) && m === "POST";
 
-  if (isLockerCommand) {
-    // Handle as request or response: return local success so Epic server cannot reject unlocked styles
-    const rvn = (parseInt($persistentStore.read("jh_rvn") || "1", 10) || 1) + 1;
-    $persistentStore.write(String(rvn), "jh_rvn");
-    let reqBody = {};
-    try { reqBody = JSON.parse($request.body || "{}"); } catch (e) { reqBody = {}; }
-    const slotName = reqBody.category || reqBody.slotName || reqBody.lockerSlot || "";
-    const itemToSlot = reqBody.itemToSlot || reqBody.item || "";
-    const variantUpdates = reqBody.variantUpdates || [];
-    const changes = [];
-    if (slotName) {
-      changes.push({
-        changeType: "statModified",
-        name: "favorite_character", // harmless placeholder; client mainly needs success
-        value: itemToSlot
-      });
-    }
-    const bodyObj = {
-      profileRevision: rvn,
-      profileId: "athena",
-      profileChangesBaseRevision: Math.max(0, rvn - 1),
-      profileChanges: [],
-      profileCommandRevision: rvn,
-      serverTime: nowISO(),
-      multiUpdate: [],
-      responseVersion: 1
-    };
-    const body = JSON.stringify(bodyObj);
-    // If this is a request interception, return a direct response
-    if (typeof $request !== "undefined" && $request && ($request.body !== undefined || $request.method)) {
-      return $done({
-        response: {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-          body: body
-        }
-      });
-    }
-    return $done({ status: 200, headers: { "Content-Type": "application/json" }, body: body });
-  }
+  // locker command handling removed (v16-style)
 
   if (isAthenaQueryProfile || isClientQuestLogin || isCommonCore) {
     const parts = extractUrlParts(u);
@@ -625,11 +586,12 @@ async function main() {
       return $done({});
     }
 
-    // Athena: unlock Ghoul Trooper styles on existing owned item only (no duplicate)
+    // Athena: add/unlock Ghoul Trooper + Merry Mint Axe (v16-style)
     const athenaItems = {
       "AthenaCharacter:CID_029_Athena_Commando_F_Halloween": makeItem("AthenaCharacter:CID_029_Athena_Commando_F_Halloween", [
         { "channel": "Material", "active": "Mat1", "owned": ["Mat1","Mat2","Mat3","Mat4"] }
-      ], false)
+      ], false),
+      "AthenaPickaxe:Pickaxe_ID_294_CandyCane": makeItem("AthenaPickaxe:Pickaxe_ID_294_CandyCane", [], false)
     };
     const commonCoreItems = {};
 
@@ -641,7 +603,7 @@ async function main() {
       return $done({});
     }
 
-    // Athena QueryProfile: add Ghoul Trooper with unlocked variants (and also unlock on any owned copy)
+    // Athena QueryProfile: v16-style merge (add items; merge variants if same key exists)
     let data = {};
     try { data = JSON.parse($response.body || "{}"); } catch (e) { return $done({}); }
     if (!data.profileChanges || !data.profileChanges[0]) return $done({});
@@ -649,37 +611,31 @@ async function main() {
     if ((profile.profileId || "") !== "athena") return $done({});
     if (!profile.items) profile.items = {};
 
-    const wantTemplate = "AthenaCharacter:CID_029_Athena_Commando_F_Halloween";
-    const wantKey = wantTemplate;
-    const wantVariants = (items[wantTemplate].attributes.variants) || [];
-
-    // Unlock variants on any existing owned copy
-    for (const key in profile.items) {
-      const it = profile.items[key];
-      const tpl = String((it && it.templateId) || key || "").toLowerCase();
-      if (tpl === wantTemplate.toLowerCase()) {
-        if (!it.attributes) it.attributes = {};
-        if (!Array.isArray(it.attributes.variants)) it.attributes.variants = [];
-        for (const w of wantVariants) {
-          const idx = it.attributes.variants.findIndex(v => v && v.channel === w.channel);
+    for (const k in items) {
+      if (profile.items[k]) {
+        const existing = profile.items[k];
+        if (!existing.attributes) existing.attributes = {};
+        if (!Array.isArray(existing.attributes.variants)) existing.attributes.variants = [];
+        const want = (items[k].attributes && items[k].attributes.variants) || [];
+        for (const w of want) {
+          const idx = existing.attributes.variants.findIndex(v => v && v.channel === w.channel);
           if (idx === -1) {
-            it.attributes.variants.push({ channel: w.channel, active: w.active || (w.owned && w.owned[0]) || "", owned: (w.owned || []).slice() });
+            existing.attributes.variants.push({ channel: w.channel, active: w.active || (w.owned && w.owned[0]) || "", owned: (w.owned || []).slice() });
           } else {
-            const ex = it.attributes.variants[idx] || {};
+            const ex = existing.attributes.variants[idx] || {};
             const owned = Array.isArray(ex.owned) ? ex.owned.slice() : [];
             for (const o of (w.owned || [])) { if (owned.indexOf(o) === -1) owned.push(o); }
             ex.owned = owned;
             if (!ex.active) ex.active = w.active || owned[0] || "";
             ex.channel = w.channel;
-            it.attributes.variants[idx] = ex;
+            existing.attributes.variants[idx] = ex;
           }
         }
-        profile.items[key] = it;
+        profile.items[k] = existing;
+      } else {
+        profile.items[k] = items[k];
       }
     }
-
-    // Also add injected copy with unlocked variants
-    profile.items[wantKey] = makeItem(wantTemplate, wantVariants, false);
     return jsonDone(data);
   }
 
@@ -691,6 +647,10 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
+
+
 
 
 
