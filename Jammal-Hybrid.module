@@ -1,15 +1,16 @@
 #!name=Jammal Hybrid (iPhone)
 #!desc=On-device Fortnite cosmetics/level/vbucks proxy for Shadowrocket. Open http://jammal.panel/ to change settings.
 #!author=Jammal + port
-# build: v16-lite
+# build: v17-lite
 
 [MITM]
 hostname = %APPEND% *.epicgames.com, *.epicgames.dev, jammal.panel
 
 [Script]
 # Settings page (request intercept - works even though jammal.panel has no real server)
-Jammal-Settings = type=http-request,pattern=^http:\/\/jammal\.panel.*$,requires-body=0,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=16,enable=true
+Jammal-Settings = type=http-request,pattern=^http:\/\/jammal\.panel.*$,requires-body=0,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=17,enable=true
 
 # Only modify Athena QueryProfile responses (add Ghoul Trooper). Keep everything else untouched.
-Jammal-Hybrid = type=http-response,pattern=^https?:\/\/.*\/fortnite\/api\/game\/v2\/profile\/.*\/client\/QueryProfile\?.*profileId=athena.*$,requires-body=1,max-size=-1,timeout=30,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=16,enable=true
+Jammal-Hybrid = type=http-response,pattern=^https?:\/\/.*\/fortnite\/api\/game\/v2\/profile\/.*\/client\/QueryProfile\?.*profileId=athena.*$,requires-body=1,max-size=-1,timeout=30,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=17,enable=true
+
 
