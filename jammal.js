@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v7";
+const JH_BUILD = "v9-ghoultrooper";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -151,11 +151,10 @@ async function fetchAthenaCosmetics() {
   const commonCore = {};
 
   // Load compact cosmetics (prebuilt) from GitHub - split into parts for mobile reliability
-  // Default to 2 parts on mobile to avoid timeouts; still gives a large cosmetics set.
-  const parts = ["cosmetics_athena_part1.json","cosmetics_athena_part2.json"];
+  const parts = ["cosmetics_athena_part1.json","cosmetics_athena_part2.json","cosmetics_athena_part3.json","cosmetics_athena_part4.json"];
   for (const p of parts) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=7");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=9");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) {
           athena[id] = makeItem(id, compactAthena[id] || [], false);
@@ -166,7 +165,7 @@ async function fetchAthenaCosmetics() {
   // Fallback: single file
   if (Object.keys(athena).length === 0) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=7");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=9");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) athena[id] = makeItem(id, compactAthena[id] || [], false);
       }
@@ -174,7 +173,7 @@ async function fetchAthenaCosmetics() {
   }
 
   try {
-    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=7");
+    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=9");
     if (compactCore && typeof compactCore === "object") {
       for (const id in compactCore) {
         commonCore[id] = { templateId: id, quantity: 1, attributes: { item_seen: true } };
@@ -583,7 +582,7 @@ async function main() {
       // Common core: vbucks + common_core cosmetics only (keep response small/fast)
       let commonCoreItems = {};
       try {
-        const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=7");
+        const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=9");
         if (compactCore && typeof compactCore === "object") {
           for (const id in compactCore) commonCoreItems[id] = makeItem(id, compactCore[id] || [], true);
         }
@@ -609,10 +608,13 @@ async function main() {
       return jsonDone(data);
     }
 
-    // Athena: fetch cosmetics
-    const cos = await fetchAthenaCosmetics();
-    const athenaItems = cos.athena || {};
-    const commonCoreItems = cos.commonCore || {};
+    // Athena: only Ghoul Trooper (user-requested lite mode for stability)
+    const athenaItems = {
+      "AthenaCharacter:CID_029_Athena_Commando_F_Halloween": makeItem("AthenaCharacter:CID_029_Athena_Commando_F_Halloween", [
+        { "channel": "Material", "active": "Mat1", "owned": ["Mat1","Mat2","Mat3"] }
+      ], false)
+    };
+    const commonCoreItems = {};
 
     const profileRevision = (parseInt($persistentStore.read("jh_rvn") || "1", 10) || 1) + 1;
     $persistentStore.write(String(profileRevision), "jh_rvn");
@@ -691,6 +693,10 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
+
+
 
 
 
