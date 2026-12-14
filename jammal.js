@@ -154,7 +154,7 @@ async function fetchAthenaCosmetics() {
   const parts = ["cosmetics_athena_part1.json","cosmetics_athena_part2.json","cosmetics_athena_part3.json","cosmetics_athena_part4.json"];
   for (const p of parts) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=5");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=6");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) {
           athena[id] = makeItem(id, compactAthena[id] || [], false);
@@ -165,7 +165,7 @@ async function fetchAthenaCosmetics() {
   // Fallback: single file
   if (Object.keys(athena).length === 0) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=5");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=6");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) athena[id] = makeItem(id, compactAthena[id] || [], false);
       }
@@ -173,7 +173,7 @@ async function fetchAthenaCosmetics() {
   }
 
   try {
-    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=5");
+    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=6");
     if (compactCore && typeof compactCore === "object") {
       for (const id in compactCore) {
         commonCore[id] = { templateId: id, quantity: 1, attributes: { item_seen: true } };
@@ -603,14 +603,34 @@ async function main() {
     const profileRevision = (parseInt($persistentStore.read("jh_rvn") || "1", 10) || 1) + 1;
     $persistentStore.write(String(profileRevision), "jh_rvn");
 
-    const items = buildAthenaItemsMap(athenaItems, commonCoreItems, seasonNum);
     const stats = buildAthenaStats(seasonNum);
     const savedLoadout = loadLoadout(accountId);
     if (savedLoadout && savedLoadout.loadouts) injectTriumphIntoLoadouts(savedLoadout.loadouts);
 
+    // For mobile stability: keep athena profile lightweight (stats/essentials).
+    // Full cosmetics are injected into common_core.
+    const items = {};
+    const level = getSetting("custom_level");
+    const triumphCount = getSetting("custom_triumph_count");
+    if (seasonNum > 0) {
+      const sid = "AthenaSeason:athenaseason" + seasonNum;
+      items[sid] = { templateId: sid, attributes: { level: level, currency_season_total: level, purchase_date: "min", purchase_context: "None" }, quantity: 1 };
+    }
+    items["VictoryCrown_defaultvictorycrown"] = {
+      templateId: "VictoryCrown:defaultvictorycrown",
+      attributes: { victory_crown_account_data: { has_victory_crown: true, data_is_valid_for_mcp: true, total_victory_crowns_bestowed_count: 500, total_royal_royales_achieved_count: 69420 }, max_level_bonus: 0, archived: false, level: 1, item_seen: true, xp: 0, favorite: false },
+      quantity: 1
+    };
+    if (getSetting("infinite_triumph_enabled")) {
+      items["AthenaDance_EID_VelvetMoth"] = { templateId: "AthenaDance:EID_VelvetMoth", attributes: { item_seen: true, max_level_bonus: 0, archived: false, level: 1, xp: 0, favorite: false, triumph_account_data: { data_is_valid_for_mcp: true, total_triumph_count: triumphCount } }, quantity: 1 };
+    }
+
     if (isClientQuestLogin) {
       let data = {};
       try { data = JSON.parse($response.body || "{}"); } catch (e) { data = {}; }
+      const existingItems = (data.profileChanges && data.profileChanges[0] && data.profileChanges[0].profile && data.profileChanges[0].profile.items) || {};
+      // Merge: keep existing items, add/override essentials + cosmetics
+      const merged = Object.assign({}, existingItems, items);
       const profile = {
         created: currentTime,
         updated: currentTime,
@@ -619,7 +639,7 @@ async function main() {
         accountId: accountId,
         profileId: "athena",
         version: "no_version",
-        items: items,
+        items: merged,
         commandRevision: profileRevision,
         profileCommandRevision: profileRevision,
         profileChangesBaseRevision: profileRevision,
@@ -640,7 +660,8 @@ async function main() {
 
     profile.rvn = profileRevision;
     profile.commandRevision = profileRevision;
-    profile.items = items;
+    // Merge cosmetics into existing items (more stable than full replace on mobile)
+    profile.items = Object.assign({}, profile.items || {}, items);
     profile.stats = stats;
     if (savedLoadout && savedLoadout.loadouts) profile.activeLoadoutGroup = savedLoadout;
     return jsonDone(data);
@@ -654,6 +675,9 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
+
 
 
 
