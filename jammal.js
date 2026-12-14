@@ -147,18 +147,30 @@ async function fetchAthenaCosmetics() {
   const athena = {};
   const commonCore = {};
 
-  // Load compact cosmetics (prebuilt) from GitHub - much faster than building from Fortnite-API on-device
-  try {
-    const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=3");
-    if (compactAthena && typeof compactAthena === "object") {
-      for (const id in compactAthena) {
-        athena[id] = makeItem(id, compactAthena[id] || [], false);
+  // Load compact cosmetics (prebuilt) from GitHub - split into parts for mobile reliability
+  const parts = ["cosmetics_athena_part1.json","cosmetics_athena_part2.json","cosmetics_athena_part3.json","cosmetics_athena_part4.json"];
+  for (const p of parts) {
+    try {
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=5");
+      if (compactAthena && typeof compactAthena === "object") {
+        for (const id in compactAthena) {
+          athena[id] = makeItem(id, compactAthena[id] || [], false);
+        }
       }
-    }
-  } catch (e) {}
+    } catch (e) {}
+  }
+  // Fallback: single file
+  if (Object.keys(athena).length === 0) {
+    try {
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=5");
+      if (compactAthena && typeof compactAthena === "object") {
+        for (const id in compactAthena) athena[id] = makeItem(id, compactAthena[id] || [], false);
+      }
+    } catch (e) {}
+  }
 
   try {
-    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=3");
+    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=5");
     if (compactCore && typeof compactCore === "object") {
       for (const id in compactCore) {
         commonCore[id] = { templateId: id, quantity: 1, attributes: { item_seen: true } };
@@ -639,6 +651,7 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
 
 
 
