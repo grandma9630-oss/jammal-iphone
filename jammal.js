@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v10.1-lite";
+const JH_BUILD = "v12-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -154,7 +154,7 @@ async function fetchAthenaCosmetics() {
   const parts = ["cosmetics_athena_part1.json","cosmetics_athena_part2.json","cosmetics_athena_part3.json","cosmetics_athena_part4.json"];
   for (const p of parts) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=11");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/" + p + "?v=12");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) {
           athena[id] = makeItem(id, compactAthena[id] || [], false);
@@ -165,7 +165,7 @@ async function fetchAthenaCosmetics() {
   // Fallback: single file
   if (Object.keys(athena).length === 0) {
     try {
-      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=11");
+      const compactAthena = await httpGetJSON(COSMETICS_BASE + "/cosmetics_athena_compact.json?v=12");
       if (compactAthena && typeof compactAthena === "object") {
         for (const id in compactAthena) athena[id] = makeItem(id, compactAthena[id] || [], false);
       }
@@ -173,7 +173,7 @@ async function fetchAthenaCosmetics() {
   }
 
   try {
-    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=11");
+    const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=12");
     if (compactCore && typeof compactCore === "object") {
       for (const id in compactCore) {
         commonCore[id] = { templateId: id, quantity: 1, attributes: { item_seen: true } };
@@ -567,11 +567,11 @@ async function main() {
   }
 
   // MCP / Profile endpoints (need cosmetics)
-  const isAthenaProfile = (u.indexOf("/fortnite/api/game/v2/profile/") !== -1 && m === "POST" && (u.indexOf("profileId=athena") !== -1 || u.indexOf("profileId%3Dathena") !== -1));
+  const isAthenaQueryProfile = (u.indexOf("/QueryProfile") !== -1 && m === "POST" && (u.indexOf("profileId=athena") !== -1 || u.indexOf("profileId%3Dathena") !== -1));
   const isClientQuestLogin = (u.indexOf("/ClientQuestLogin") !== -1 && m === "POST" && u.indexOf("profileId=athena") !== -1);
   const isCommonCore = (u.indexOf("/QueryProfile") !== -1 && m === "POST" && u.indexOf("profileId=common_core") !== -1);
 
-  if (isAthenaProfile || isClientQuestLogin || isCommonCore) {
+  if (isAthenaQueryProfile || isClientQuestLogin || isCommonCore) {
     const parts = extractUrlParts(u);
     const accountId = parts.accountId || "unknown";
     const deploymentId = parts.deploymentId;
@@ -625,6 +625,8 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
 
 
 
