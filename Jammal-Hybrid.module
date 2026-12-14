@@ -1,6 +1,7 @@
 #!name=Jammal Hybrid (iPhone)
 #!desc=On-device Fortnite cosmetics/level/vbucks proxy for Shadowrocket. Open http://jammal.panel/ to change settings.
 #!author=Jammal + port
+# build: v5.1
 
 [MITM]
 hostname = %APPEND% *.epicgames.com, *.epicgames.dev, jammal.panel
