@@ -400,8 +400,8 @@ async function main() {
   const u = url();
   const m = method();
 
-  // Settings UI (open http://jammal.local/ in Safari while Shadowrocket is active)
-  if (u.indexOf("jammal.local/__jammal_save") !== -1) {
+  // Settings UI (open http://jammal.panel/ in Safari while Shadowrocket is active)
+  if (u.indexOf("jammal.panel/__jammal_save") !== -1) {
     const q = u.split("?")[1] || "";
     for (const part of q.split("&")) {
       if (!part) continue;
@@ -414,7 +414,7 @@ async function main() {
     }
     return settingsPage();
   }
-  if (u.indexOf("jammal.local") !== -1) {
+  if (u.indexOf("jammal.panel") !== -1) {
     return settingsPage();
   }
 
@@ -646,5 +646,6 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
 
 
