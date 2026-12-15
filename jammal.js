@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v23-lite";
+const JH_BUILD = "v24-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -611,11 +611,34 @@ async function main() {
       setStore("item_variants", savedVariants);
     } catch (e) {}
 
+    // Build a basic statModified response so client applies the change immediately
+    const profileChanges = [];
+    try {
+      const favMap = {
+        "character":"favorite_character","backpack":"favorite_backpack","pickaxe":"favorite_pickaxe","glider":"favorite_glider",
+        "skydivecontrail":"favorite_skydivecontrail","musicpack":"favorite_musicpack","loadingscreen":"favorite_loadingscreen",
+        "dance":"favorite_dance","itemwrap":"favorite_itemwraps"
+      };
+      if (u.indexOf("/SetCosmeticLockerSlot") !== -1) {
+        const cat = String(reqBody.category || "").toLowerCase();
+        const item = reqBody.itemToSlot || "";
+        const slotIndex = (reqBody.slotIndex === undefined || reqBody.slotIndex === null) ? -1 : reqBody.slotIndex;
+        if (cat === "dance" || cat === "itemwrap") {
+          const attrName = favMap[cat] || ("favorite_" + cat);
+          // keep as array placeholder; QueryProfile reapply will enforce
+          profileChanges.push({ changeType: "statModified", name: attrName, value: [item] });
+        } else {
+          const attrName = favMap[cat];
+          if (attrName) profileChanges.push({ changeType: "statModified", name: attrName, value: item });
+        }
+      }
+    } catch (e) {}
+
     const bodyObj = {
       profileRevision: rvn,
       profileId: "athena",
       profileChangesBaseRevision: Math.max(0, rvn - 1),
-      profileChanges: [],
+      profileChanges: profileChanges,
       profileCommandRevision: rvn,
       serverTime: nowISO(),
       multiUpdate: [],
@@ -772,6 +795,7 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
 
 
 
