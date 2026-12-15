@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v22-lite";
+const JH_BUILD = "v23-lite";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -578,25 +578,37 @@ async function main() {
     let reqBody = {};
     try { reqBody = JSON.parse($request.body || "{}"); } catch (e) { reqBody = {}; }
 
-    // Save selected slot locally (for lobby persistence)
+    // Save selected slot/variants locally (for lobby persistence)
     try {
       const saved = getStoreJSON("locker_slots", {});
+      const savedVariants = getStoreJSON("item_variants", {});
       if (u.indexOf("/SetCosmeticLockerSlot") !== -1) {
         const cat = String(reqBody.category || "").toLowerCase();
-        const item = reqBody.itemToSlot || "";
-        const slotIndex = reqBody.slotIndex;
-        const variants = reqBody.variantUpdates || [];
+        const item = reqBody.itemToSlot || reqBody.item || "";
+        const slotIndex = (reqBody.slotIndex === undefined || reqBody.slotIndex === null) ? 0 : reqBody.slotIndex;
+        const variants = Array.isArray(reqBody.variantUpdates) ? reqBody.variantUpdates : [];
         if (cat) saved[cat] = { itemToSlot: item, slotIndex: slotIndex, variantUpdates: variants };
+        if (item && variants.length) {
+          const key = String(item).toLowerCase();
+          savedVariants[key] = variants;
+        }
       } else if (u.indexOf("/SetCosmeticLockerSlots") !== -1) {
         const slots = reqBody.loadoutData?.slots || reqBody.slots || [];
         if (Array.isArray(slots)) {
           for (const s of slots) {
             const cat = String(s.category || "").toLowerCase();
-            if (cat) saved[cat] = { itemToSlot: s.itemToSlot || "", slotIndex: s.slotIndex, variantUpdates: s.variantUpdates || [] };
+            const item = s.itemToSlot || "";
+            const slotIndex = (s.slotIndex === undefined || s.slotIndex === null) ? 0 : s.slotIndex;
+            const variants = Array.isArray(s.variantUpdates) ? s.variantUpdates : [];
+            if (cat) saved[cat] = { itemToSlot: item, slotIndex: slotIndex, variantUpdates: variants };
+            if (item && variants.length) savedVariants[String(item).toLowerCase()] = variants;
           }
         }
+      } else if (u.indexOf("/CopyCosmeticLoadout") !== -1) {
+        // keep simple: accept
       }
       setStore("locker_slots", saved);
+      setStore("item_variants", savedVariants);
     } catch (e) {}
 
     const bodyObj = {
@@ -679,16 +691,55 @@ async function main() {
     // Re-apply saved locker selections locally (helps lobby persistence for injected items)
     try {
       const saved = getStoreJSON("locker_slots", {});
+      const savedVariants = getStoreJSON("item_variants", {});
       const attrs = (((profile.stats || {}).attributes) || {});
+
+      // apply saved variants to items
+      for (const itemKeyLower in savedVariants) {
+        const updates = savedVariants[itemKeyLower];
+        if (!Array.isArray(updates) || !updates.length) continue;
+        for (const k in (profile.items || {})) {
+          const it = profile.items[k];
+          const tpl = String((it && it.templateId) || k || "").toLowerCase();
+          if (tpl === itemKeyLower || String(k).toLowerCase() === itemKeyLower) {
+            if (!it.attributes) it.attributes = {};
+            if (!Array.isArray(it.attributes.variants)) it.attributes.variants = [];
+            for (const u of updates) {
+              const channel = u.channel || u.variantChannel;
+              const active = u.active || u.variant;
+              if (!channel) continue;
+              const idx = it.attributes.variants.findIndex(v => v && String(v.channel).toLowerCase() === String(channel).toLowerCase());
+              if (idx === -1) {
+                it.attributes.variants.push({ channel: channel, active: active, owned: active ? [active] : [] });
+              } else {
+                it.attributes.variants[idx].channel = channel;
+                if (active) {
+                  it.attributes.variants[idx].active = active;
+                  const owned = Array.isArray(it.attributes.variants[idx].owned) ? it.attributes.variants[idx].owned : [];
+                  if (owned.indexOf(active) === -1) owned.push(active);
+                  it.attributes.variants[idx].owned = owned;
+                }
+              }
+            }
+            profile.items[k] = it;
+          }
+        }
+      }
+
       const loadout = attrs.loadouts && attrs.active_loadout_index != null ? attrs.loadouts[attrs.active_loadout_index] : null;
-      const slots = loadout && loadout.slots ? loadout.slots : null;
+      const slotsObj = loadout && loadout.slots ? loadout.slots : null;
       const apply = (cat, favoriteName) => {
         const s = saved[cat];
         if (!s || !s.itemToSlot) return;
-        if (favoriteName && attrs) attrs[favoriteName] = s.itemToSlot;
-        if (slots && slots[cat]) {
-          slots[cat].items = [s.itemToSlot];
-          if (Array.isArray(s.variantUpdates) && s.variantUpdates.length) slots[cat].activeVariants = slots[cat].activeVariants || [];
+        if (favoriteName) attrs[favoriteName] = s.itemToSlot;
+        if (slotsObj) {
+          const slot = slotsObj[cat] || slotsObj[cat.toLowerCase()] || slotsObj[cat.toUpperCase()];
+          if (slot) {
+            slot.items = [s.itemToSlot];
+            if (Array.isArray(s.variantUpdates) && s.variantUpdates.length) {
+              slot.activeVariants = s.variantUpdates;
+            }
+          }
         }
       };
       apply("character", "favorite_character");
@@ -700,6 +751,13 @@ async function main() {
       apply("itemwrap", "favorite_itemwraps");
       apply("musicpack", "favorite_musicpack");
       apply("loadingscreen", "favorite_loadingscreen");
+
+      // also apply to sandbox_loadout / loadout_data shapes
+      if (attrs.loadout && typeof attrs.loadout === "object") {
+        const l = attrs.loadout;
+        if (saved.character?.itemToSlot) l.characterId = saved.character.itemToSlot;
+        if (saved.pickaxe?.itemToSlot) l.pickaxeId = saved.pickaxe.itemToSlot;
+      }
       if (profile.stats && profile.stats.attributes) profile.stats.attributes = attrs;
     } catch (e) {}
 
@@ -714,6 +772,8 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
 
 
 
