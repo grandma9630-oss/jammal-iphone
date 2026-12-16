@@ -3,7 +3,7 @@
 // Setup: import Jammal-Hybrid.module in Shadowrocket, enable MITM, install & trust cert.
 // Build: iPhone/Shadowrocket v5 (safe no-op update marker)
 
-const JH_BUILD = "v24-lite";
+const JH_BUILD = "v26-full";
 
 const DEFAULTS = {
   custom_level: 39,
@@ -656,34 +656,73 @@ async function main() {
     const currentTime = nowISO();
 
     if (isCommonCore) {
-      // Lite mode: keep normal account unchanged
-      return $done({});
+      // Common core: vbucks + common_core cosmetics only (keep response small/fast)
+      let commonCoreItems = {};
+      try {
+        const compactCore = await httpGetJSON(COSMETICS_BASE + "/cosmetics_common_core_compact.json?v=25");
+        if (compactCore && typeof compactCore === "object") {
+          for (const id in compactCore) commonCoreItems[id] = makeItem(id, compactCore[id] || [], true);
+        }
+      } catch (e) {}
+      let data = {};
+      try { data = JSON.parse($response.body || "{}"); } catch (e) { return $done({}); }
+      if (!data.profileChanges || !data.profileChanges[0]) return $done({});
+      const profile = data.profileChanges[0].profile;
+      const vbucks = getSetting("custom_vbucks");
+      if (!profile.items) profile.items = {};
+      if (profile.items["Currency:MtxPurchased"]) {
+        profile.items["Currency:MtxPurchased"].quantity = vbucks;
+      } else {
+        profile.items["Currency:MtxPurchased"] = { templateId: "Currency:MtxPurchased", attributes: { platform: "EpicPC" }, quantity: vbucks };
+      }
+      for (const k in commonCoreItems) profile.items[k] = commonCoreItems[k];
+      return jsonDone(data);
     }
 
-    // Athena: add/unlock Ghoul Trooper + Merry Mint Axe (v16-style)
-    const athenaItems = {
-      "AthenaCharacter:CID_029_Athena_Commando_F_Halloween": makeItem("AthenaCharacter:CID_029_Athena_Commando_F_Halloween", [
-        { "channel": "Material", "active": "Mat1", "owned": ["Mat1","Mat2","Mat3","Mat4"] }
-      ], false),
-      "AthenaPickaxe:Pickaxe_ID_294_CandyCane": makeItem("AthenaPickaxe:Pickaxe_ID_294_CandyCane", [], false)
-    };
-    const commonCoreItems = {};
+    // Athena: full cosmetics mode
+    const cos = await fetchAthenaCosmetics();
+    const athenaItems = cos.athena || {};
+    const commonCoreItems = cos.commonCore || {};
 
-    // Lite mode: keep normal account, only add requested skin(s)
+    // Full cosmetics mode: add cosmetics + essentials
     const items = {};
     for (const k in athenaItems) items[k] = athenaItems[k];
+
+    const level = getSetting("custom_level");
+    const triumphCount = getSetting("custom_triumph_count");
+    if (seasonNum > 0) {
+      const sid = "AthenaSeason:athenaseason" + seasonNum;
+      items[sid] = { templateId: sid, attributes: { level: level, currency_season_total: level, purchase_date: "min", purchase_context: "None" }, quantity: 1 };
+    }
+    items["VictoryCrown_defaultvictorycrown"] = {
+      templateId: "VictoryCrown:defaultvictorycrown",
+      attributes: { victory_crown_account_data: { has_victory_crown: true, data_is_valid_for_mcp: true, total_victory_crowns_bestowed_count: 500, total_royal_royales_achieved_count: 69420 }, max_level_bonus: 0, archived: false, level: 1, item_seen: true, xp: 0, favorite: false },
+      quantity: 1
+    };
+    if (getSetting("infinite_triumph_enabled")) {
+      items["AthenaDance_EID_VelvetMoth"] = { templateId: "AthenaDance:EID_VelvetMoth", attributes: { item_seen: true, max_level_bonus: 0, archived: false, level: 1, xp: 0, favorite: false, triumph_account_data: { data_is_valid_for_mcp: true, total_triumph_count: triumphCount } }, quantity: 1 };
+    }
 
     if (isClientQuestLogin) {
       return $done({});
     }
 
-    // Athena QueryProfile: v16-style merge (add items; merge variants if same key exists)
+    // Athena QueryProfile: merge cosmetics + essentials
     let data = {};
     try { data = JSON.parse($response.body || "{}"); } catch (e) { return $done({}); }
     if (!data.profileChanges || !data.profileChanges[0]) return $done({});
     const profile = data.profileChanges[0].profile;
     if ((profile.profileId || "") !== "athena") return $done({});
     if (!profile.items) profile.items = {};
+
+    // Apply level/stats (full mode) but preserve existing loadout attributes
+    try {
+      const modStats = buildAthenaStats(seasonNum);
+      if (!profile.stats) profile.stats = { attributes: {} };
+      if (!profile.stats.attributes) profile.stats.attributes = {};
+      for (const k in (modStats.attributes || {})) profile.stats.attributes[k] = modStats.attributes[k];
+      profile.stats.attributes.season_num = seasonNum;
+    } catch (e) {}
 
     for (const k in items) {
       if (profile.items[k]) {
@@ -795,6 +834,12 @@ main().catch((e) => {
   // On error, do not break the game response
   $done({});
 });
+
+
+
+
+
+
 
 
 
