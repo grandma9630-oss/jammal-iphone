@@ -1,18 +1,23 @@
 #!name=Jammal Hybrid (iPhone)
 #!desc=On-device Fortnite cosmetics/level/vbucks proxy for Shadowrocket. Open http://jammal.panel/ to change settings.
 #!author=Jammal + port
-# build: v24-lite
+# build: v26-full
 
 [MITM]
-hostname = %APPEND% *.epicgames.com, *.epicgames.dev, jammal.panel
+hostname = %APPEND% fngw-mcp-gc-livefn.ol.epicgames.com, jammal.panel
 
 [Script]
 # Settings page (request intercept - works even though jammal.panel has no real server)
-Jammal-Settings = type=http-request,pattern=^http:\/\/jammal\.panel.*$,requires-body=0,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=24,enable=true
+Jammal-Settings = type=http-request,pattern=^http:\/\/jammal\.panel.*$,requires-body=0,max-size=0,timeout=10,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=26,enable=true
 
-# Only modify Athena QueryProfile responses (add Ghoul Trooper + Merry Mint Axe)
-Jammal-Hybrid-Query = type=http-response,pattern=^https?:\/\/.*\/fortnite\/api\/game\/v2\/profile\/.*\/client\/QueryProfile\?.*profileId=athena.*$,requires-body=1,max-size=-1,timeout=30,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=24,enable=true
+# Modify Athena QueryProfile responses (add all cosmetics)
+Jammal-Hybrid-Query = type=http-response,pattern=^https?:\/\/.*\/fortnite\/api\/game\/v2\/profile\/.*\/client\/QueryProfile\?.*profileId=athena.*$,requires-body=1,max-size=-1,timeout=120,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=26,enable=true
+
+# Modify Common Core (V-Bucks + banners)
+Jammal-Hybrid-CommonCore = type=http-response,pattern=^https?:\/\/.*\/fortnite\/api\/game\/v2\/profile\/.*\/client\/QueryProfile\?.*profileId=common_core.*$,requires-body=1,max-size=-1,timeout=60,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=26,enable=true
 
 # Handle locker equip locally so unlocked styles can be equipped / persisted
-Jammal-Hybrid-Locker = type=http-request,pattern=^https?:\/\/.*\/fortnite\/api\/game\/v2\/profile\/.*\/client\/(SetCosmeticLockerSlot|SetCosmeticLockerSlots|CopyCosmeticLoadout).*$,requires-body=1,max-size=-1,timeout=30,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=24,enable=true
+Jammal-Hybrid-Locker = type=http-request,pattern=^https?:\/\/.*\/fortnite\/api\/game\/v2\/profile\/.*\/client\/(SetCosmeticLockerSlot|SetCosmeticLockerSlots|CopyCosmeticLoadout).*$,requires-body=1,max-size=-1,timeout=30,script-path=https://raw.githubusercontent.com/grandma9630-oss/jammal-iphone/refs/heads/main/jammal.js?v=26,enable=true
+
+
 
